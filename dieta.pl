@@ -547,3 +547,75 @@ diagnostico(Sexo, Peso, Altura, Edad, Actividad, Objetivo, Restricciones, Result
         consejo(Consejo),
         alertas(Alertas)
     ).
+
+% ────────────────────────────────────────────────────────────
+%  SISTEMA DE EXPLICACIÓN DEL RAZONAMIENTO
+%  El sistema puede justificar cada decisión que toma,
+%  trazando el camino de inferencia paso a paso.
+% ────────────────────────────────────────────────────────────
+
+% Paso 1: Explica cómo se llegó al total calórico
+razonamiento_calorico(Sexo, Peso, Altura, Edad, Actividad, Objetivo, Exp) :-
+    tmb(Sexo, Peso, Altura, Edad, TMB),
+    TMBr is round(TMB),
+    factor_actividad(Actividad, Factor),
+    CalMant is round(TMB * Factor),
+    ajuste_calorias(Objetivo, Ajuste),
+    CalFinal is CalMant + Ajuste,
+    format(atom(Exp),
+        'Formula Mifflin-St Jeor (~w, ~w kg, ~w cm, ~w anos) = ~w kcal base. Factor de actividad (~w) x~w -> mantenimiento ~w kcal. Ajuste por objetivo ~w = ~w kcal. Meta diaria = ~w kcal.',
+        [Sexo, Peso, Altura, Edad, TMBr, Actividad, Factor, CalMant, Objetivo, Ajuste, CalFinal]).
+
+% Paso 2: Explica por qué ese gramaje de proteína
+razonamiento_proteina(Objetivo, Peso, ProtG, Exp) :-
+    proteina_por_kg(Objetivo, MultP),
+    format(atom(Exp),
+        'Estandar deportivo para ~w = ~w g proteina/kg. ~w kg x ~w g/kg = ~w g/dia. Calculado sobre peso corporal, no sobre calorias, para no exceder ni escasear independiente del deficit o superavit.',
+        [Objetivo, MultP, Peso, MultP, ProtG]).
+
+% Paso 3: Explica qué se excluyó por cada restricción activa
+razonamiento_restriccion([], 'Sin restricciones activas. Todos los alimentos de la base de conocimientos estan disponibles.') :- !.
+razonamiento_restriccion(Restricciones, Exp) :-
+    findall(
+        Linea,
+        (member(R, Restricciones),
+         findall(A, restriccion(R, A), Excluidos),
+         length(Excluidos, N),
+         atomic_list_concat(Excluidos, ', ', ExclStr),
+         format(atom(Linea), '[~w -> ~w alimentos excluidos: ~w]', [R, N, ExclStr])),
+        Lineas
+    ),
+    atomic_list_concat(Lineas, ' ', Cuerpo),
+    format(atom(Exp), 'Restricciones aplicadas: ~w', [Cuerpo]).
+
+% Paso 4: Explica la selección de alimentos para cada tiempo de comida.
+% Para cada grupo del tiempo, muestra cuál fue el primer alimento
+% disponible en la lista de prioridad que pasó el filtro de restricciones.
+razonamiento_seleccion(Tiempo, Restricciones, Exp) :-
+    grupos_comida(Tiempo, Grupos),
+    alimentos_tipicos_tiempo(Tiempo, Tipicos),
+    findall(
+        Frag,
+        (member(G, Grupos),
+         (primer_del_grupo(Tipicos, G, Restricciones, A) ->
+             format(atom(Frag), '~w=~w', [G, A])
+         ;
+             format(atom(Frag), '~w=sin_opciones', [G])
+         )),
+        Frags
+    ),
+    atomic_list_concat(Frags, ', ', Detalle),
+    format(atom(Exp),
+        '~w: recorre lista de prioridad -> ~w.',
+        [Tiempo, Detalle]).
+
+% Punto de entrada del módulo de explicación
+explicar(Sexo, Peso, Altura, Edad, Actividad, Objetivo, Restricciones, ProtG,
+         ExpCal, ExpProt, ExpRest, ExpD, ExpA, ExpC, ExpS) :-
+    razonamiento_calorico(Sexo, Peso, Altura, Edad, Actividad, Objetivo, ExpCal),
+    razonamiento_proteina(Objetivo, Peso, ProtG, ExpProt),
+    razonamiento_restriccion(Restricciones, ExpRest),
+    razonamiento_seleccion(desayuno, Restricciones, ExpD),
+    razonamiento_seleccion(almuerzo, Restricciones, ExpA),
+    razonamiento_seleccion(cena,     Restricciones, ExpC),
+    razonamiento_seleccion(snack,    Restricciones, ExpS).

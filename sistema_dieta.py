@@ -138,6 +138,41 @@ def ejecutar_prolog(query: str) -> str:
         return ""
 
 
+def consultar_explicacion(sexo, peso, altura, edad, actividad, objetivo, restricciones, prot_g):
+    lista_r = "[" + ", ".join(restricciones) + "]" if restricciones else "[]"
+    query = (
+        f"explicar({sexo}, {peso}, {altura}, {edad}, {actividad}, {objetivo}, "
+        f"{lista_r}, {prot_g}, EC, EP, ER, ED, EA, ECena, ES), "
+        f"format('ECAL:~w~n', [EC]), "
+        f"format('EPROT:~w~n', [EP]), "
+        f"format('EREST:~w~n', [ER]), "
+        f"format('EDESAYUNO:~w~n', [ED]), "
+        f"format('EALMUERZO:~w~n', [EA]), "
+        f"format('ECENA:~w~n', [ECena]), "
+        f"format('ESNACK:~w~n', [ES])"
+    )
+    salida = ejecutar_prolog(query)
+    if not salida:
+        return None
+    exp = {"calorias": "", "proteina": "", "restricciones": "", "seleccion": {}}
+    for linea in salida.splitlines():
+        if linea.startswith("ECAL:"):
+            exp["calorias"] = linea.split(":", 1)[1].strip()
+        elif linea.startswith("EPROT:"):
+            exp["proteina"] = linea.split(":", 1)[1].strip()
+        elif linea.startswith("EREST:"):
+            exp["restricciones"] = linea.split(":", 1)[1].strip()
+        elif linea.startswith("EDESAYUNO:"):
+            exp["seleccion"]["desayuno"] = linea.split(":", 1)[1].strip()
+        elif linea.startswith("EALMUERZO:"):
+            exp["seleccion"]["almuerzo"] = linea.split(":", 1)[1].strip()
+        elif linea.startswith("ECENA:"):
+            exp["seleccion"]["cena"] = linea.split(":", 1)[1].strip()
+        elif linea.startswith("ESNACK:"):
+            exp["seleccion"]["snack"] = linea.split(":", 1)[1].strip()
+    return exp
+
+
 def consultar_diagnostico(sexo, peso, altura, edad, actividad, objetivo, restricciones):
     lista_r = "[" + ", ".join(restricciones) + "]" if restricciones else "[]"
 
@@ -371,6 +406,45 @@ def mostrar_resultado(resultado, nombre_objetivo):
     print("  puede ajustarlo a tu situación específica.")
     print("─" * 67)
     print()
+    input("  Presiona Enter para ver el razonamiento del sistema...")
+
+
+def mostrar_explicacion(exp):
+    limpiar()
+    print("=" * 67)
+    print("  ¿POR QUÉ ESTE PLAN? — RAZONAMIENTO DEL SISTEMA EXPERTO")
+    print("=" * 67)
+    print()
+
+    print("  PASO 1 — Cálculo calórico")
+    print("  ─" + "─" * 50)
+    wrap(exp["calorias"], ancho=65)
+
+    print()
+    print("  PASO 2 — Proteína diaria")
+    print("  ─" + "─" * 50)
+    wrap(exp["proteina"], ancho=65)
+
+    print()
+    print("  PASO 3 — Restricciones aplicadas")
+    print("  ─" + "─" * 50)
+    wrap(exp["restricciones"], ancho=65)
+
+    print()
+    print("  PASO 4 — Selección de alimentos por comida")
+    print("  ─" + "─" * 50)
+    print("  Para cada grupo nutricional, el sistema recorre su lista")
+    print("  de prioridad y elige el primer alimento disponible que")
+    print("  no esté prohibido por ninguna restricción activa.\n")
+    orden = ["desayuno", "almuerzo", "cena", "snack"]
+    for t in orden:
+        texto = exp["seleccion"].get(t, "")
+        if texto:
+            wrap(texto, ancho=65, indent="    ")
+
+    print()
+    print("=" * 67)
+    print()
     input("  Presiona Enter para continuar...")
 
 
@@ -412,6 +486,13 @@ def flujo_diagnostico():
         return
 
     mostrar_resultado(resultado, nombre_objetivo)
+
+    explicacion = consultar_explicacion(
+        sexo_op, peso, altura, edad, actividad, objetivo_id,
+        restricciones, resultado["proteina"]
+    )
+    if explicacion:
+        mostrar_explicacion(explicacion)
 
 
 def menu_principal():
